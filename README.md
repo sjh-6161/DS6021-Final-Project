@@ -10,6 +10,8 @@ Dashboard code can be found in the `dashboard` subdirectory
 
 `AIUSAGE.md` contains information about AI usage for the project.
 
+`DS6021 Presentation.pdf` - In class presentation
+
 ### Data Sources
 - `seatdata.io` - Events data (event name, time, venue, coordinates, etc) (`events.csv`)
 - `api.liteapi.travel` - Historical hotel pricing data (average lowest nightly price), and hotel details (ameneties, coordinates, reviews, etc) (`Hotels.csv` and `Virginia-2025-Prices.csv`)
