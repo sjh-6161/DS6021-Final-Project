@@ -14,7 +14,7 @@ Run from the repo root:
     streamlit run dashboard.py
 
 Reads the files the notebooks already produce:
-    predictions.csv, model_coefficients.csv, processed_filtered.csv,
+    predictions.csv, model_coefficients.csv, processed.csv,
     hotel price data/Hotels.csv, hotel price data/facilities.csv
 """
 
@@ -57,48 +57,29 @@ st.set_page_config(page_title="Virginia Hotel Rates", page_icon="🏨", layout="
 def load():
     preds = pd.read_csv(RESULTS / "predictions.csv")
     coefs = pd.read_csv(RESULTS / "model_coefficients.csv")
-    feats = pd.read_csv(PROCESSED / "processed_filtered.csv")
+    feats = pd.read_csv(PROCESSED / "processed.csv")
     hotels = pd.read_csv(RAW / "Hotels.csv")
     fac = pd.read_csv(RAW / "facilities.csv")
     fac_names = dict(zip(fac["facility_id"].astype(str), fac["facility"]))
 
     feature_cols = [c for c in feats.columns if c not in ("id", "nightlyAmount", "nightlyRateWithFees")]
     numeric = [c for c in feature_cols if feats[c].dtype != bool]
-    boolean = [c for c in feature_cols if feats[c].dtype == bool]
 
-    # model_selection.ipynb zips the Lasso coefficients with X.columns, but the
-    # ColumnTransformer outputs the scaled numeric columns first and the passthrough
-    # (boolean) columns after them. That shifts every label past the 4th feature.
-    # Map each saved label to the column it really belongs to, then keep whichever
-    # labelling actually reproduces predictions.csv (so this still works if the
-    # notebook is fixed and the CSV regenerated).
-    shifted = dict(zip(feature_cols, numeric + boolean))
-    as_saved = {c: c for c in feature_cols}
+    # model_selection.ipynb saves each coefficient under its real column name, so the names
+    # can be used as-is. They only line up if the model was trained on this same file; if
+    # not, stop with a clear message instead of a KeyError further down.
+    c = coefs[coefs.feature != "intercept"].copy()
+    c["column"] = c["feature"].astype(str)
+    missing = sorted(set(c["column"]) - set(feature_cols))
+    if missing:
+        raise ValueError(
+            f"model_coefficients.csv has features that processed.csv doesn't: {', '.join(missing)}. "
+            "Rerun model_selection.ipynb so both files come from the same data."
+        )
 
     X = feats.set_index("id").loc[preds["hotelId"]]
-    mean = X[numeric].mean()
     sd = X[numeric].std(ddof=0)
 
-    def reconstruct(mapping):
-        out = np.full(len(X), coefs.loc[coefs.feature == "intercept", "coefficient"].iloc[0])
-        for label, b in zip(coefs.feature, coefs.coefficient):
-            if label == "intercept":
-                continue
-            col = mapping[str(label)]
-            x = X[col].astype(float)
-            if col in numeric:
-                x = (x - mean[col]) / sd[col]
-            out = out + b * x.values
-        return out
-
-    err = {
-        name: np.abs(reconstruct(m) - preds["predictedNightlyPrice"].values).mean()
-        for name, m in (("shifted", shifted), ("as_saved", as_saved))
-    }
-    mapping = shifted if err["shifted"] <= err["as_saved"] else as_saved
-
-    c = coefs[coefs.feature != "intercept"].copy()
-    c["column"] = c["feature"].astype(str).map(mapping)
     c["is_numeric"] = c["column"].isin(numeric)
     c["label"] = [
         NUMERIC_LABELS.get(col, fac_names.get(col, f"Facility {col}")) for col in c["column"]
@@ -117,11 +98,15 @@ def load():
         on="id", how="left",
     )
     df["residual"] = df["actualNightlyPrice"] - df["predictedNightlyPrice"]
+    # A 0.0 rating in Hotels.csv is an API bug, not a real score, so those hotels stay out of
+    # the dashboard. model_selection.ipynb already drops them before training, so this only
+    # matters if predictions.csv ever includes them again. reset_index keeps the row labels
+    # 0..n-1, which the single-hotel lookup relies on.
+    df = df[df["rating"] != 0].reset_index(drop=True)
     df["chain"] = df["chain"].fillna("Independent")
     df["city"] = df["city"].fillna("Unknown")
 
-    meta = {"mapping": "corrected" if mapping is shifted else "as saved", "fit_err": min(err.values()),
-            "intercept": intercept, "sd_total_fac": sd["total_facilities"]}
+    meta = {"intercept": intercept, "sd_total_fac": sd["total_facilities"]}
     return df, c, X, meta
 
 
@@ -134,7 +119,7 @@ def money(v, signed=False):
 
 # --------------------------------------------------------------------------- header
 st.markdown(
-    """
+    f"""
     <div style="margin-bottom: 2rem;">
         <h1 style="font-size: 3.75rem; font-weight: 700; line-height: 1.1;
                    margin: 0 0 1rem 0; padding: 0 0 0.5rem 0;">
@@ -145,11 +130,11 @@ st.markdown(
         </p>
         <p style="font-size: 1.15rem; line-height: 1.6; opacity: 0.85;
                   max-width: 60rem; margin: 0;">
-            <b><i>Goal:</i></b> For each of Virginia's 973 hotels, predict nightly price from its star rating,
+            <b><i>Goal:</i></b> For each of Virginia's {len(df):,} hotels, predict nightly price from its star rating,
             guest reviews, amenities, and nearby events.<br>
             <b><i>Nightly price</i></b>: The hotel's lowest advertised nightly rate for 2025 (one price per
             hotel, 2 adults, before taxes and fees).<br>
-            <b><i>Model:</i></b> Lasso regression (α = 1).
+            <b><i>Model:</i></b> Lasso regression (α ≈ 0.72).
         </p>
     </div>
     """,
@@ -250,15 +235,6 @@ with tab_amen:
         "Numeric features were standardized, so their bars are the change for a one-standard-"
         "deviation increase."
     )
-    if meta["mapping"] == "corrected":
-        st.warning(
-            "These labels differ from the README. In `model_selection.ipynb` the coefficients are paired "
-            "with `X.columns`, but the ColumnTransformer puts the 8 scaled numeric columns first, which "
-            "shifts every label after the 4th. The labels here are re-aligned; they reproduce "
-            f"`predictions.csv` to within ${meta['fit_err']:.2f} on average.",
-            icon="⚠️",
-        )
-
     def bar(data, title):
         data = data.sort_values("coefficient")
         fig = go.Figure(go.Bar(
@@ -399,8 +375,8 @@ with tab_model:
     st.markdown(
         f"""
 - **Models compared:** Linear regression with RFE, Lasso, Ridge, and Elastic Net (L1 = 0.25 / 0.5 / 0.75), in `model_selection.ipynb`.
-- **How they were compared:** 5-fold cross-validation on an 80% training split of `processed_filtered.csv` (amenities offered by at least 10% of hotels).
-- **Model chosen:** Lasso (α = 1), with {len(coefs)} non-zero features. Its CV error is close to the best Elastic Net while being much simpler to interpret.
+- **How they were compared:** 5-fold cross-validation on an 80% training split of `processed.csv` (every amenity included; hotels with a 0.0 rating removed).
+- **Model chosen:** Lasso (α ≈ 0.72), with {len(coefs)} non-zero features. Ridge had the lowest CV error, but this Lasso is within one standard deviation of it and keeps far fewer features, so it is much easier to interpret.
 - **About these metrics:** They cover all {len(df):,} hotels, training and test together, because `predictions.csv` doesn't record which split each hotel was in.
 - **Known weakness:** The model under-predicts expensive hotels. Its predicted range is much narrower than the actual price range.
 """
