@@ -4,6 +4,7 @@ Samuel Harris, Eric Hoerdemann
 
 Deployed Dashboard: https://ds6021-final-project-mflzarrkj2utvyqosa8i86.streamlit.app/
 
+Dashboard code can be found in the `dashboard` subdirectory
 
 `.env.example` - example .env file containing the names of the variables 
 
@@ -14,7 +15,7 @@ Deployed Dashboard: https://ds6021-final-project-mflzarrkj2utvyqosa8i86.streamli
 
 ### Model
 
-**Structure:** Use hotel priciing data, hotel details, and events data to predict the average lowest nightly price for a hotel.
+**Structure:** Use hotel pricing data, hotel details, and events data to predict the average lowest nightly price for a hotel.
 
 Uses for model once trained: 
 - Hotel value: use residual from model to get a list of better / worse value hotels (i.e. if the model predicts a higher price than the hotel's actual price, that hotel is a better value)
