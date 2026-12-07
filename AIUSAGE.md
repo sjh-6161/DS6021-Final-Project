@@ -12,6 +12,3 @@ Generally, we tried to avoid using LLMs, instead relying on past labs and in cla
   - Google search was something along the lines of "how to determine the distance between two sets of coordinates in python"
 - Googled (and used LLM response) to figure out how to increase the output resolution for matplotlib figures in notebooks. This was just to improve the quality of plots shown on slides. Ended up using `plt.rcParams["figure.dpi"] = 300` (in the first cell of `model_selection.ipynb`)
   - Google search was "matplotlib increase image output resolution"
-
-### Dashboard
-- Insert dashboard AI prompting info / general info here
