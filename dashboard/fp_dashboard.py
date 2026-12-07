@@ -196,7 +196,9 @@ with tab_value:
     else:
         lim = float(np.nanpercentile(np.abs(df["residual"]), 95))
         v["Value"] = np.where(v["residual"] < 0, "Better value", "Pricier than expected")
-        fig = px.scatter_geo(
+        # Tile basemap (free CARTO tiles, no API key): roads, towns and labels get more
+        # detailed as you zoom. Other options: "carto-voyager" (colored roads), "open-street-map".
+        fig = px.scatter_map(
             v, lat="latitude", lon="longitude", color="residual",
             color_continuous_scale=[[0, BLUE], [0.5, "#efefef"], [1, RED]],
             range_color=(-lim, lim),
@@ -205,23 +207,19 @@ with tab_value:
                         "residual": ":+.0f", "latitude": False, "longitude": False},
             labels={"residual": "Residual ($)", "actualNightlyPrice": "Actual",
                     "predictedNightlyPrice": "Predicted", "city": "City"},
+            map_style="carto-positron",
+            center=dict(lat=37.95, lon=-79.45),   # middle of Virginia
+            zoom=6,                               # whole state in view at the start
             height=480,
         )
-        ##### Draw the Virginia outline behind the hotel dots
-        fig.add_trace(go.Choropleth(
-            locations=["VA"], z=[0], locationmode="USA-states",
-            colorscale=[[0, "#f7f7f7"], [1, "#f7f7f7"]], showscale=False,
-            marker_line_color="#555555", marker_line_width=1.5, hoverinfo="skip",
+        fig.update_traces(marker=dict(size=9))
+        # Tile-map markers can't have an outline, so draw a slightly larger dark dot under each
+        # hotel. Without it, near-zero residuals (light gray) disappear into the light basemap.
+        fig.add_trace(go.Scattermap(
+            lat=v["latitude"], lon=v["longitude"], mode="markers",
+            marker=dict(size=11, color="#555555"), hoverinfo="skip", showlegend=False,
         ))
-        fig.data = fig.data[::-1]   # put the outline underneath the dots
-        fig.update_traces(marker=dict(size=9), selector=dict(type="scattergeo"))
-        ##### Lock the starting view to Virginia's boundaries
-        fig.update_geos(
-            projection_type="mercator",
-            lataxis_range=[36.4, 39.6],     # south to north edge of VA
-            lonaxis_range=[-83.8, -75.1],   # west to east edge of VA
-            visible=False,
-        )
+        fig.data = fig.data[::-1]   # put the dark rings underneath the colored dots
         fig.update_layout(margin=dict(l=0, r=0, t=0, b=0))
         st.plotly_chart(fig, width="stretch")
 
