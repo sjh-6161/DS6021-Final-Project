@@ -8,6 +8,8 @@ Dashboard code can be found in the `dashboard` subdirectory
 
 `.env.example` - example .env file containing the names of the variables 
 
+`AIUSAGE.md` contains information about AI usage for the project.
+
 ### Data Sources
 - `seatdata.io` - Events data (event name, time, venue, coordinates, etc) (`events.csv`)
 - `api.liteapi.travel` - Historical hotel pricing data (average lowest nightly price), and hotel details (ameneties, coordinates, reviews, etc) (`Hotels.csv` and `Virginia-2025-Prices.csv`)
